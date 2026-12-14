@@ -43,14 +43,16 @@ export function buildEonAnalysis(period: SettlementPeriod, rows: EonInterval[], 
     if (!Number.isFinite(start) || start % INTERVAL_MS !== 0 ||
         !Number.isFinite(consumption) || consumption < 0 ||
         !Number.isFinite(production) || production < 0 ||
-        row.import_kwh === "" || row.export_kwh === "") throw new Error("INVALID_EON_INTERVAL");
+        (typeof row.import_kwh !== "number" && (typeof row.import_kwh !== "string" || !row.import_kwh.trim())) ||
+        (typeof row.export_kwh !== "number" && (typeof row.export_kwh !== "string" || !row.export_kwh.trim()))) throw new Error("INVALID_EON_INTERVAL");
     return { start, consumption, production, date: row.local_date };
   }).filter(row => row.start >= first && row.start + INTERVAL_MS <= lastAllowedEnd)
     .sort((a, b) => a.start - b.start);
   if (!sorted.length) return null;
   let previous = -Infinity;
-  let consumption = period.opening_consumption_meter_kwh;
-  let production = period.opening_production_meter_kwh;
+  let consumption = Number(period.opening_consumption_meter_kwh);
+  let production = Number(period.opening_production_meter_kwh);
+  if (!Number.isFinite(consumption) || !Number.isFinite(production) || consumption < 0 || production < 0) throw new Error("INVALID_OPENING_METERS");
   const point = (at: number): MeterReading => ({
     id: "eon-virtual-" + period.id + "-" + at,
     reading_at: new Date(at).toISOString(),
@@ -66,6 +68,12 @@ export function buildEonAnalysis(period: SettlementPeriod, rows: EonInterval[], 
     const row = sorted[i];
     if (row.start <= previous) throw new Error("DUPLICATE_EON_INTERVAL");
     previous = row.start;
+    // Do not redistribute energy across a missing day/month boundary.
+    // The zero-change virtual endpoint separates unknown coverage from the
+    // observed day; the missing-interval notice remains mandatory.
+    if (i > 0 && sorted[i - 1].date !== row.date && Date.parse(readings[readings.length - 1].reading_at) < row.start) {
+      readings.push(point(row.start));
+    }
     consumption += row.consumption;
     production += row.production;
     // Keep an exact endpoint at the end of each local day and at the cutoff.
