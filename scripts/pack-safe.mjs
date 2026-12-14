@@ -126,6 +126,15 @@ function createArchive() {
   if (testMode === "missing") return;
   if (testMode === "empty") { writeFileSync(output, Buffer.alloc(0)); return; }
   if (testMode === "invalid") { writeFileSync(output, "not a zip", "utf8"); return; }
+  if (process.platform !== "win32") {
+    // Archive only the already validated staging directory. -D omits
+    // directory entries; recursive traversal includes staged dotfiles.
+    const result = spawnSync("zip", ["-q", "-D", "-r", output, "."], {
+      cwd: stage, stdio: "inherit",
+    });
+    if (result.status !== 0) throw new PackSafetyError("<archive>", "PACK_ARCHIVE_FAILED");
+    return;
+  }
   const script = `
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
