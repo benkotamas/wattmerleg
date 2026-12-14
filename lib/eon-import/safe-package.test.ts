@@ -146,9 +146,11 @@ describe("safe ZIP eredményellenőrzés", () => {
     try {
       const result = runPack(zip);
       expect(result.status).toBe(0);
-      const tar = spawnSync("tar", ["-tf", zip], { encoding: "utf8" });
-      expect(tar.status).toBe(0);
-      const names = tar.stdout.replaceAll("\\", "/").split(/\r?\n/).filter(Boolean);
+      const listing = process.platform === "win32"
+        ? spawnSync("tar", ["-tf", zip], { encoding: "utf8" })
+        : spawnSync("unzip", ["-Z1", zip], { encoding: "utf8" });
+      expect(listing.status).toBe(0);
+      const names = listing.stdout.replaceAll("\\", "/").split(/\r?\n/).filter(Boolean);
       expect(names).toContain("package-lock.json");
       expect(names).toContain("vendor/xlsx-0.20.3.tgz");
       expect(names.every(name => !name.includes("\\"))).toBe(true);

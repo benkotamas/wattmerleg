@@ -2,6 +2,7 @@ import{createServer}from"node:http";
 import{mkdtemp,readFile,writeFile}from"node:fs/promises";
 import{tmpdir}from"node:os";
 import{join}from"node:path";
+import{pathToFileURL}from"node:url";
 import{describe,expect,it,vi}from"vitest";
 import{browserCommand,isCliEntrypoint,loadLocalEnvironment,loopbackRedirectUri,oauthRedirectContract,openBrowser,replaceRefreshToken,waitForCallback}from"./gmail-authorize";
 
@@ -11,7 +12,7 @@ const flow={state:"state-value",challenge:"challenge-value",verifier:"verifier-v
 
 describe("Gmail OAuth CLI",()=>{
  it("loads project .env.local without override",()=>{const loader=vi.fn();loadLocalEnvironment("C:\\repo",loader);expect(loader).toHaveBeenCalledWith({path:expect.stringMatching(/repo[\\/].env\.local$/),override:false})});
- it("recognizes a Windows file URL entrypoint",()=>expect(isCliEntrypoint("C:\\repo\\scripts\\gmail-authorize.ts","file:///C:/repo/scripts/gmail-authorize.ts")).toBe(true));
+ it("recognizes a native file URL entrypoint",()=>{const entry=join(process.cwd(),"scripts","gmail-authorize.ts");expect(isCliEntrypoint(entry,pathToFileURL(entry).href)).toBe(true);expect(isCliEntrypoint(entry,pathToFileURL(join(process.cwd(),"other.ts")).href)).toBe(false)});
  it("preserves every OAuth parameter in the Windows URL",()=>{const contract=oauthRedirectContract({clientId:"client-value"},43123,flow),url=new URL(contract.url);expect(Object.fromEntries(url.searchParams)).toMatchObject({response_type:"code",client_id:"client-value",redirect_uri:"http://127.0.0.1:43123",scope:"https://www.googleapis.com/auth/gmail.readonly",access_type:"offline",prompt:"consent",state:flow.state,code_challenge:flow.challenge,code_challenge_method:"S256"});expect(url.searchParams.size).toBe(9)});
  it("passes the complete URL as explorer.exe's single argument and never uses cmd start",()=>{const url=oauthRedirectContract({clientId:"client-value"},43123,flow).url,target=browserCommand(url,"win32");expect(target).toEqual({command:"explorer.exe",args:[url]});expect(JSON.stringify(target)).not.toMatch(/cmd|\/c|start/)});
  it("uses exactly the same root redirect URI for authorization and exchange",()=>{const contract=oauthRedirectContract({clientId:"client-value"},43123,flow);expect(new URL(contract.url).searchParams.get("redirect_uri")).toBe(contract.redirectUri);expect(contract.exchangeArgs("code").redirectUri).toBe(contract.redirectUri);expect(new URL(contract.redirectUri).pathname).toBe("/");expect(loopbackRedirectUri(43123)).not.toMatch(/\/callback/)});
